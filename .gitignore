@@ -1,0 +1,17 @@
+.DS_Store
+
+# Terragrunt
+**/.terragrunt-cache/
+**/.terraform/
+**/.terraform.lock.hcl
+infra/**/env.hcl
+infra/**/.terraform-state/
+
+# Ansible
+ansible/.ansible/
+ansible/inventory/**/group_vars/all.yml
+ansible/inventory/**/host_vars/
+
+# App secrets / env
+stacks/**/.env
+stacks/**/secrets/
