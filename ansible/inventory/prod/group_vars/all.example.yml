@@ -1,0 +1,37 @@
+---
+# Copy to `all.yml` and fill in secrets/values.
+
+stack_base_dir: /opt/startup-selfhost-stack
+
+domain: example.com
+subdomains:
+  plane: plane
+  kuma: kuma
+  paste: paste
+
+# Apps
+plane_enabled: true
+spacebin_db_password: "CHANGE_ME_STRONG"
+
+# If true, Caddy uses oauth2-proxy Google SSO in front of apps.
+sso_enabled: true
+
+# Google OAuth / OIDC (create in Google Cloud Console)
+google_oauth_client_id: "CHANGE_ME"
+google_oauth_client_secret: "CHANGE_ME"
+
+# Restrict access.
+allowed_email_domains:
+  - example.com
+# allowed_emails:
+#   - founder@example.com
+
+# Cookie secret must be 16, 24, or 32 bytes (base64-encoded).
+oauth2_proxy_cookie_secret: "CHANGE_ME_BASE64"
+
+# Backups (restic → S3)
+restic_repo: "s3:s3.amazonaws.com/startup-tools-prod-backups-CHANGE-ME/prod"
+restic_password: "CHANGE_ME_LONG_RANDOM"
+aws_access_key_id: "CHANGE_ME"
+aws_secret_access_key: "CHANGE_ME"
+

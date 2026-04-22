@@ -1,0 +1,103 @@
+---
+- name: Ensure stack base directory exists
+  ansible.builtin.file:
+    path: "{{ stack_base_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Ensure uptime-kuma directory exists
+  ansible.builtin.file:
+    path: "{{ stack_base_dir }}/uptime-kuma"
+    state: directory
+    mode: "0755"
+
+- name: Write uptime-kuma compose
+  ansible.builtin.copy:
+    dest: "{{ stack_base_dir }}/uptime-kuma/docker-compose.yml"
+    mode: "0644"
+    content: |
+      services:
+        uptime-kuma:
+          image: louislam/uptime-kuma:1
+          restart: unless-stopped
+          ports:
+            - "127.0.0.1:3001:3001"
+          volumes:
+            - data:/app/data
+      volumes:
+        data:
+
+- name: Ensure spacebin directory exists
+  ansible.builtin.file:
+    path: "{{ stack_base_dir }}/spacebin"
+    state: directory
+    mode: "0755"
+
+- name: Write spacebin compose
+  ansible.builtin.copy:
+    dest: "{{ stack_base_dir }}/spacebin/docker-compose.yml"
+    mode: "0644"
+    content: |
+      services:
+        spacebin:
+          image: spacebinorg/spirit:latest
+          restart: unless-stopped
+          environment:
+            - SPIRIT_CONNECTION_URI=postgres://spacebin:${SPACEBIN_DB_PASSWORD}@postgres:5432/spacebin?sslmode=disable
+          ports:
+            - "127.0.0.1:3002:9000"
+          depends_on:
+            - postgres
+
+        postgres:
+          image: postgres:16-alpine
+          restart: unless-stopped
+          environment:
+            - POSTGRES_USER=spacebin
+            - POSTGRES_PASSWORD=${SPACEBIN_DB_PASSWORD}
+            - POSTGRES_DB=spacebin
+          volumes:
+            - postgres:/var/lib/postgresql/data
+
+      volumes:
+        postgres:
+
+- name: Write spacebin env (db password)
+  ansible.builtin.copy:
+    dest: "{{ stack_base_dir }}/spacebin/.env"
+    mode: "0600"
+    content: |
+      SPACEBIN_DB_PASSWORD={{ spacebin_db_password | default('CHANGE_ME') }}
+
+- name: Start uptime-kuma
+  community.docker.docker_compose_v2:
+    project_src: "{{ stack_base_dir }}/uptime-kuma"
+    state: present
+
+- name: Start spacebin
+  community.docker.docker_compose_v2:
+    project_src: "{{ stack_base_dir }}/spacebin"
+    state: present
+
+- name: Ensure plane directory exists
+  ansible.builtin.file:
+    path: "{{ stack_base_dir }}/plane"
+    state: directory
+    mode: "0755"
+
+- name: Download Plane setup script
+  ansible.builtin.get_url:
+    url: "https://github.com/makeplane/plane/releases/latest/download/setup.sh"
+    dest: "{{ stack_base_dir }}/plane/setup.sh"
+    mode: "0755"
+  when: plane_enabled | default(true) | bool
+
+- name: Install Plane (interactive script)
+  ansible.builtin.expect:
+    command: "{{ stack_base_dir }}/plane/setup.sh"
+    chdir: "{{ stack_base_dir }}/plane"
+    timeout: 1200
+    responses:
+      "Action \\[2\\]": "1"
+  when: plane_enabled | default(true) | bool
+

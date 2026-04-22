@@ -1,0 +1,54 @@
+---
+- name: Ensure gateway directory exists
+  ansible.builtin.file:
+    path: "{{ stack_base_dir }}/gateway"
+    state: directory
+    mode: "0755"
+
+- name: Render oauth2-proxy env
+  ansible.builtin.copy:
+    dest: "{{ stack_base_dir }}/gateway/oauth2-proxy.env"
+    mode: "0600"
+    content: |
+      OAUTH2_PROXY_PROVIDER=google
+      OAUTH2_PROXY_CLIENT_ID={{ google_oauth_client_id }}
+      OAUTH2_PROXY_CLIENT_SECRET={{ google_oauth_client_secret }}
+      OAUTH2_PROXY_COOKIE_SECRET={{ oauth2_proxy_cookie_secret }}
+      OAUTH2_PROXY_COOKIE_SECURE=true
+      OAUTH2_PROXY_COOKIE_SAMESITE=lax
+      OAUTH2_PROXY_HTTP_ADDRESS=0.0.0.0:4180
+      OAUTH2_PROXY_EMAIL_DOMAINS={{ (allowed_email_domains | default([])) | join(",") if (allowed_email_domains | default([])) | length > 0 else "*" }}
+      OAUTH2_PROXY_WHITELIST_DOMAINS=.{{ domain }}
+      OAUTH2_PROXY_UPSTREAMS=static://200
+      OAUTH2_PROXY_SET_XAUTHREQUEST=true
+      OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER=true
+      OAUTH2_PROXY_PASS_ACCESS_TOKEN=true
+      OAUTH2_PROXY_SCOPE=openid email profile
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON=true
+
+- name: Render oauth2-proxy compose
+  ansible.builtin.copy:
+    dest: "{{ stack_base_dir }}/gateway/docker-compose.yml"
+    mode: "0644"
+    content: |
+      services:
+        oauth2-proxy:
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.8.1
+          restart: unless-stopped
+          env_file:
+            - oauth2-proxy.env
+          ports:
+            - "127.0.0.1:4180:4180"
+
+- name: Start oauth2-proxy stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ stack_base_dir }}/gateway"
+    state: present
+  when: sso_enabled | bool
+
+- name: Stop oauth2-proxy stack if disabled
+  community.docker.docker_compose_v2:
+    project_src: "{{ stack_base_dir }}/gateway"
+    state: absent
+  when: not (sso_enabled | bool)
+

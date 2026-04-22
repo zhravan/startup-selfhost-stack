@@ -1,0 +1,13 @@
+---
+- name: Configure self-host stack VM
+  hosts: all
+  become: true
+
+  roles:
+    - role: common
+    - role: docker
+    - role: caddy
+    - role: oauth2_proxy
+    - role: stacks
+    - role: backups
+

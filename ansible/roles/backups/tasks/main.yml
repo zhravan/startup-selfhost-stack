@@ -1,0 +1,94 @@
+---
+- name: Install backup packages
+  ansible.builtin.apt:
+    name:
+      - restic
+      - awscli
+    state: present
+
+- name: Ensure config directory exists
+  ansible.builtin.file:
+    path: /etc/startup-selfhost-stack
+    state: directory
+    mode: "0755"
+
+- name: Write restic environment file
+  ansible.builtin.copy:
+    dest: /etc/startup-selfhost-stack/restic.env
+    mode: "0600"
+    content: |
+      RESTIC_REPOSITORY={{ restic_repo }}
+      RESTIC_PASSWORD={{ restic_password }}
+      AWS_ACCESS_KEY_ID={{ aws_access_key_id }}
+      AWS_SECRET_ACCESS_KEY={{ aws_secret_access_key }}
+
+- name: Install backup script
+  ansible.builtin.copy:
+    dest: /usr/local/bin/stack-backup
+    mode: "0755"
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      source /etc/startup-selfhost-stack/restic.env
+
+      BASE_DIR="{{ stack_base_dir }}"
+      export RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+
+      if ! restic snapshots >/dev/null 2>&1; then
+        restic init
+      fi
+
+      restic backup "$BASE_DIR" --one-file-system
+      restic forget --prune --keep-daily 7 --keep-weekly 4 --keep-monthly 6
+
+- name: Install restore script
+  ansible.builtin.copy:
+    dest: /usr/local/bin/stack-restore
+    mode: "0755"
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      source /etc/startup-selfhost-stack/restic.env
+
+      TARGET_DIR="{{ stack_base_dir }}"
+      export RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+
+      mkdir -p "$TARGET_DIR"
+      restic restore latest --target /
+
+- name: Create systemd service for backups
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/startup-stack-backup.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Startup selfhost stack backup (restic)
+      After=network-online.target docker.service
+      Wants=network-online.target
+
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/local/bin/stack-backup
+
+- name: Create systemd timer for backups
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/startup-stack-backup.timer
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Daily backup for startup selfhost stack
+
+      [Timer]
+      OnCalendar=daily
+      Persistent=true
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Enable and start backup timer
+  ansible.builtin.systemd:
+    name: startup-stack-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+
